@@ -242,6 +242,19 @@
       color: var(--text-muted);
     }
 
+    .btn-attachment {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.83rem;
+      padding: 5px 12px;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .btn-attachment:hover { border-color: var(--byd-red); color: var(--text); }
+
     /* GRADE BADGE */
     .grade-badge {
       font-size: 0.68rem;
@@ -834,15 +847,17 @@
 
     container.innerHTML = reports.map(r => {
       let fileHtml = '';
-      if (r.file_data && r.file_name) {
-        if (r.file_type && r.file_type.startsWith('image/')) {
+      if (r.file_name) {
+        if (isAdmin()) {
           fileHtml = `<div class="report-attachment">
-            <img src="${r.file_data}" alt="${escapeHtml(r.file_name)}" style="max-width:220px;max-height:160px;border-radius:8px;margin-top:8px;display:block;">
-            <a href="${r.file_data}" download="${escapeHtml(r.file_name)}" style="display:inline-block;margin-top:6px;font-size:0.78rem;color:var(--byd-red);text-decoration:none;">⬇ 다운로드</a>
+            <button class="btn-attachment" data-report-id="${r.id}" data-file-name="${escapeHtml(r.file_name)}" data-file-type="${escapeHtml(r.file_type || '')}">
+              📎 ${escapeHtml(r.file_name)} — 열기
+            </button>
+            <span class="attachment-preview" id="attach-${r.id}"></span>
           </div>`;
         } else {
           fileHtml = `<div class="report-attachment">
-            <a href="${r.file_data}" download="${escapeHtml(r.file_name)}" style="color:var(--text-muted);text-decoration:none;font-size:0.83rem;">📎 ${escapeHtml(r.file_name)}</a>
+            <span style="font-size:0.83rem;color:var(--text-muted);">📎 ${escapeHtml(r.file_name)} — 관리자만 열람 가능</span>
           </div>`;
         }
       }
@@ -896,6 +911,39 @@
         </div>
       `;
     }).join('');
+
+    // 첨부 파일 열기 (관리자)
+    document.querySelectorAll('.btn-attachment').forEach(btn => {
+      btn.addEventListener('click', async function() {
+        const reportId = this.dataset.reportId;
+        const fileName = this.dataset.fileName;
+        const fileType = this.dataset.fileType;
+        const previewEl = document.getElementById(`attach-${reportId}`);
+        this.disabled = true;
+        this.textContent = '불러오는 중...';
+        try {
+          const res = await fetch(`/api/reports/${reportId}/file`, {
+            headers: { 'Authorization': `Bearer ${getToken()}` },
+          });
+          if (res.status === 401) { alert('세션 만료. 다시 로그인해주세요.'); return; }
+          if (!res.ok) throw new Error();
+          const { file_data } = await res.json();
+          if (fileType && fileType.startsWith('image/')) {
+            previewEl.innerHTML = `<br><img src="${file_data}" alt="${fileName}" style="max-width:220px;max-height:160px;border-radius:8px;margin-top:8px;display:block;"><a href="${file_data}" download="${fileName}" style="display:inline-block;margin-top:6px;font-size:0.78rem;color:var(--byd-red);text-decoration:none;">⬇ 다운로드</a>`;
+          } else {
+            const a = document.createElement('a');
+            a.href = file_data;
+            a.download = fileName;
+            a.click();
+          }
+          this.style.display = 'none';
+        } catch {
+          alert('첨부 파일을 불러오지 못했습니다.');
+          this.disabled = false;
+          this.textContent = `📎 ${fileName} — 열기`;
+        }
+      });
+    });
 
     // 댓글 등록 버튼
     document.querySelectorAll('.btn-comment-submit').forEach(btn => {
